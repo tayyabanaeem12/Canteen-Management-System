@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% block body %}
+<section class="hero two">
+  <div>
+    <span class="chip yellow tilt">Students save {{ discount_pct }}%</span>
+    <h1>Your lunch,<br>billed.</h1>
+    <p>Pick items, apply the student discount and keep every sale in one place. {{ menu|length }} items on today's menu.</p>
+    <div class="actions">
+      <a class="btn dark" href="{{ url_for('order') }}">Start an order →</a>
+      <a class="btn ghost" href="{{ url_for('manage_menu') }}">Manage menu</a>
+    </div>
+  </div>
+  <div class="stage">
+    <div class="plate plate-big">{{ cards[0].icon if cards else '🍽️' }}</div>
+    {% if cards|length > 1 %}<div class="plate plate-small1">{{ cards[1].icon }}</div>{% endif %}
+    {% if cards|length > 2 %}<div class="plate plate-small2">{{ cards[2].icon }}</div>{% endif %}
+    <span class="chip lime tilt2" style="left:30px;top:40px">{% if day.best %}{{ day.best[0] }} is selling fast{% else %}Fresh menu today{% endif %}</span>
+    <span class="chip tilt" style="right:120px;bottom:70px">Rs, not guesses</span>
+  </div>
+</section>
+
+<h2 class="section-title">Today <span class="chip lilac">{{ today }}</span></h2>
+<div class="grid" style="grid-template-columns:repeat(3,1fr)">
+  <div class="stat" style="background:var(--peach)"><small>Orders today</small><b>{{ day.orders }}</b></div>
+  <div class="stat" style="background:var(--lime)"><small>Revenue today</small><b>{{ day.net|rs }}</b></div>
+  <div class="stat" style="background:#E6DDFC"><small>Best seller</small><b>{{ day.best[0] if day.best else '—' }}</b></div>
+</div>
+
+<h2 class="section-title">What do you need?</h2>
+<div class="grid tiles two">
+  <a class="tile" href="{{ url_for('order') }}" style="background:var(--mint)"><div class="ico">🧾</div><div><h3>New order</h3><p class="muted">Build a cart, apply discount, bill it</p></div></a>
+  <a class="tile" href="{{ url_for('manage_menu') }}" style="background:#E6DDFC"><div class="ico">✏️</div><div><h3>Manage menu</h3><p class="muted">Add, edit or remove items</p></div></a>
+  <a class="tile" href="{{ url_for('summary') }}" style="background:#FFF0B8"><div class="ico">📊</div><div><h3>Sales summary</h3><p class="muted">Revenue, discounts, best seller</p></div></a>
+</div>
+{% endblock %}

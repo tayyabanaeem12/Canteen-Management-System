@@ -2,7 +2,7 @@
 
 > One billing engine, two front ends: a terminal till for the counter and a web app on localhost. Manage the menu, take orders, apply the student discount and keep a sales summary that actually adds up.
 
-ICT Semester Project (CE-100L), topic **T04: Campus Canteen Billing System**.
+ICT Semester Project (CE-100L), topic **T04: Campus Canteen Billing System**. 24 automated test cases (logic, terminal, web and browser) all pass; see the lab report.
 
 ## Why is it needed
 
@@ -88,15 +88,15 @@ Both versions import the same functions and read and write the same files, so an
 
 ## Key Design Decisions
 
-**One pricing function.** Both interfaces call `price_order()`. The web page also shows a live total in JavaScript, but that is only a preview: the server recalculates everything with `price_order()` before saving, so the browser can never change what gets charged.
+**One pricing function, one summary function.** Both interfaces call `price_order()` to bill and `summarize()` to build the sales summary, so the numbers can't drift apart. The web page also shows a live total in JavaScript, but that is only a preview: the browser sends quantities, and the server looks up prices and recalculates the bill with `price_order()` before saving.
 
-**Discount per line, rounded.** The 10% discount is computed on each line and rounded to 2 decimals, then summed. This matches what is printed on the bill line by line, so the receipt and the saved total never disagree by a paisa.
+**Discount per line, rounded to paisa.** The 10% discount is computed on each line with Python's `Decimal` and rounded half up to 2 decimals. Plain `round()` on floats sometimes rounds a half-paisa down (10% of Rs 1.25 came out as Rs 0.12, not 0.13). Each line's rounded discount is stored in `sales.csv`, so the file adds up exactly to the bill.
 
 **CSV as the ledger.** Each item in an order is one row in `sales.csv` with its order ID, date, time, customer type, gross, discount and net. The summary is always rebuilt from this file, so there is a single source of truth.
 
-**Order IDs from the ledger.** The next order ID is the highest ID in `sales.csv` plus one. No separate counter file can get out of sync.
+**Order IDs from the ledger, under a lock.** The next order ID is the highest ID in `sales.csv` plus one, so no separate counter file can get out of sync. The web server handles requests in parallel, so finding the next ID and writing the order happen inside a lock; without it, 20 simultaneous orders produced only 14 distinct IDs.
 
-**Validation at the edge.** Quantities can't be negative, prices must be positive, item names can't be empty, and an empty cart can't be billed. Both front ends enforce this.
+**Validation at the edge.** Quantities can't be negative, an empty cart can't be billed, item names can't be empty or duplicate an existing item, and prices must be finite numbers above zero (rounded to paisa). Item names are rendered as text in the browser, never as HTML.
 
 ## Data Files
 
@@ -113,7 +113,7 @@ Both versions import the same functions and read and write the same files, so an
 | Language | Python 3 |
 | Terminal UI | Rich |
 | Web server | Flask |
-| Web UI | HTML, CSS, vanilla JavaScript (Jinja templates inside `app.py`) |
+| Web UI | HTML templates (`templates/`), CSS (`static/style.css`), vanilla JavaScript |
 | Storage | JSON (menu), CSV (sales), TXT (report) |
 
 ## Prerequisites
@@ -124,8 +124,8 @@ Both versions import the same functions and read and write the same files, so an
 ## Setup
 
 ```bash
-git clone https://github.com/tayyabanaeem12/ICT_Project-Tayyaba.git
-cd ICT_Project-Tayyaba
+git clone https://github.com/tayyabanaeem12/Canteen-Management-System.git
+cd Canteen-Management-System
 pip install -r requirements.txt
 ```
 
@@ -156,9 +156,12 @@ Then open **http://localhost:5000**. Stop the server with `Ctrl + C`.
 ## Project Structure
 
 ```
-ICT_Project-Tayyaba/
+Canteen-Management-System/
 ├── canteen.py            # terminal app + shared billing logic
 ├── app.py                # Flask web app (imports canteen.py)
+├── templates/            # HTML pages: base, index, order, saved, menu, summary
+├── static/
+│   └── style.css         # stylesheet of the web app
 ├── menu.json             # current menu
 ├── requirements.txt      # rich, flask
 ├── docs/

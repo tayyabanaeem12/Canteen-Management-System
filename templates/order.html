@@ -1,0 +1,65 @@
+{% extends "base.html" %}{% block body %}
+<form method="post" id="orderForm" class="order-layout two">
+  <div>
+    <h1 class="display" style="font-size:44px">Build the order</h1>
+    <p class="muted" style="margin:6px 0 22px">Tap + to add items. Totals update as you go.</p>
+    {% if not cards %}<div class="card empty">Menu is empty. <a href="{{ url_for('manage_menu') }}"><b>Add items first.</b></a></div>{% endif %}
+    <div class="grid order-items">
+      {% for c in cards %}
+      <div class="item" data-code="{{ c.code }}" data-name="{{ c.name }}" data-price="{{ c.price }}">
+        <div class="row"><div class="plate food" style="background:{{ c.fill }}">{{ c.icon }}</div>
+          <div><h3>{{ c.name }}</h3><div class="price">{{ c.price|rs }}</div></div></div>
+        <div class="stepper"><button type="button" class="minus" aria-label="Remove one">−</button>
+          <output>0</output><button type="button" class="plus" aria-label="Add one">+</button></div>
+        <input type="hidden" name="qty_{{ c.code }}" value="0">
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  <aside class="card bill">
+    <div style="display:flex;justify-content:space-between;align-items:center"><h2>Your order</h2><span class="chip" id="custChip">Regular</span></div>
+    <div class="bar" id="segbar" style="margin-top:16px"></div>
+    <div class="lines" id="lines"><div class="empty">Nothing in the cart yet</div></div>
+    <label class="toggle"><div><b>Student customer</b><small>{{ discount_pct }}% off the whole bill</small></div>
+      <span class="switch"><input type="checkbox" name="student" id="student"><i></i></span></label>
+    <div class="tot"><span>Subtotal</span><span id="sub">Rs 0.00</span></div>
+    <div class="tot"><span id="discLabel">Discount</span><span class="disc" id="disc">- Rs 0.00</span></div>
+    <div class="tot big"><span>Total payable</span><span id="total">Rs 0.00</span></div>
+    <button class="btn orange block" id="placeBtn" style="margin-top:18px" disabled>Place order</button>
+  </aside>
+</form>
+{% endblock %}
+{% block script %}<script>
+const RATE = {{ rate }}, COLORS = ["#FF5A1F","#FFD23F","#3DBE6B","#B9A3F5","#FF8AAE","#5B8DEF"];
+const esc = t => { const d = document.createElement("div"); d.textContent = t; return d.innerHTML; };
+const fmt = n => "Rs " + n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const items = [...document.querySelectorAll(".item")], student = document.getElementById("student");
+function render(){
+  const picked = items.map(el => ({el, name:el.dataset.name, price:+el.dataset.price, qty:+el.querySelector("input").value})).filter(x => x.qty > 0);
+  const rate = student.checked ? RATE : 0;
+  let gross = 0, disc = 0;
+  // in paisa, halves rounded up, matching the server
+  picked.forEach(p => { const paisa = Math.round(p.price * 100) * p.qty; p.amount = paisa / 100;
+    gross += paisa; disc += Math.round(paisa * rate + 1e-6); });
+  gross /= 100; disc /= 100;
+  document.getElementById("lines").innerHTML = picked.length ? picked.map((p,i) =>
+    `<div class="line"><span class="dot" style="background:${COLORS[i%6]}"></span>${esc(p.name)}<span class="q">${p.qty} × ${fmt(p.price)}</span><b>${fmt(p.amount)}</b></div>`).join("")
+    : '<div class="empty">Nothing in the cart yet</div>';
+  document.getElementById("segbar").innerHTML = picked.map((p,i) => `<span style="width:${p.amount/gross*100}%;background:${COLORS[i%6]}"></span>`).join("");
+  document.getElementById("sub").textContent = fmt(gross);
+  document.getElementById("disc").textContent = "- " + fmt(disc);
+  document.getElementById("discLabel").textContent = student.checked ? "Student discount ({{ discount_pct }}%)" : "Discount";
+  document.getElementById("total").textContent = fmt(gross - disc);
+  const chip = document.getElementById("custChip");
+  chip.textContent = student.checked ? "Student" : "Regular"; chip.className = "chip " + (student.checked ? "lilac" : "");
+  document.getElementById("placeBtn").disabled = !picked.length;
+  items.forEach(el => el.classList.toggle("picked", +el.querySelector("input").value > 0));
+}
+items.forEach(el => {
+  const input = el.querySelector("input"), out = el.querySelector("output");
+  const set = v => { input.value = Math.max(0, v); out.textContent = input.value; render(); };
+  el.querySelector(".plus").onclick = () => set(+input.value + 1);
+  el.querySelector(".minus").onclick = () => set(+input.value - 1);
+});
+student.onchange = render;
+</script>{% endblock %}

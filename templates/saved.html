@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block body %}
+<section class="done two">
+  <div>
+    <div class="ring">✓</div>
+    <span class="chip dark">Order #{{ order_id }}</span>
+    <h1 class="display" style="margin:16px 0 10px">Order saved.</h1>
+    <p style="font-size:17px">Added to today's sales in sales.csv.</p>
+    <div style="display:flex;gap:12px;margin-top:26px;flex-wrap:wrap">
+      <a class="btn dark" href="{{ url_for('order') }}">New order →</a><a class="btn ghost" href="{{ url_for('home') }}">Home</a></div>
+  </div>
+  <div class="card">
+    <div class="check"><i>✓</i>{{ rows|length }} line(s) written to sales.csv</div>
+    <div class="check"><i>✓</i>{% if student %}Student discount applied: {{ discount|rs }}{% else %}Regular customer, no discount{% endif %}</div>
+    <div class="check"><i>✓</i>Total charged: <b>{{ (gross - discount)|rs }}</b></div>
+    <div class="receipt" style="margin-top:14px">
+      {% for r in rows %}<div class="r"><span>{{ r.item }} <span class="muted">× {{ r.qty }}</span></span><span>{{ r.net|rs }}</span></div>{% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}

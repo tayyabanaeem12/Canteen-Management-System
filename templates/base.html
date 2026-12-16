@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Campus Canteen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head><body>
+<div class="wrap">
+  <header class="top">
+    <a href="{{ url_for('home') }}" class="logo"><i>✦</i>canteen</a>
+    <span class="chip">{{ today }}</span>
+  </header>
+  {% with msgs = get_flashed_messages() %}{% for m in msgs %}<div class="flash"><b>●</b>{{ m }}</div>{% endfor %}{% endwith %}
+  {% block body %}{% endblock %}
+</div>
+<nav class="nav">
+  <a href="{{ url_for('home') }}" class="{{ 'on' if endpoint=='home' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
+  <a href="{{ url_for('order') }}" class="{{ 'on' if endpoint in ('order','saved') else 'cta' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg><span>New order</span></a>
+  <a href="{{ url_for('manage_menu') }}" class="{{ 'on' if endpoint=='manage_menu' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Menu</span></a>
+  <a href="{{ url_for('summary') }}" class="{{ 'on' if endpoint=='summary' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V10M12 20V4M19 20v-7"/></svg><span>Summary</span></a>
+</nav>
+{% block script %}{% endblock %}
+</body></html>

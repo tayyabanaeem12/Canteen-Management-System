@@ -1,8 +1,12 @@
+"""Campus Canteen Billing System: terminal version and shared billing logic."""
 import csv
 import json
+import math
 import os
+import threading
 from collections import defaultdict
 from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 from rich import box
@@ -28,7 +32,6 @@ DEFAULT_MENU = {
     "7": {"name": "Cold Drink", "price": 80},
 }
 
-# Palette (orange / lime / deep ink / lilac, with pastel card fills)
 ORANGE = "#FF5A1F"
 LIME = "#C6F33D"
 INK = "#1E1430"
@@ -47,8 +50,26 @@ SEGMENTS = [ORANGE, YELLOW, GREEN, LILAC, PINK, BLUE]
 CARD = box.ROUNDED
 WIDTH = 64
 
-# Windows Terminal (also inside WSL) supports 24-bit colour but does not always advertise it
+# Windows Terminal supports 24-bit colour but does not always advertise it
 console = Console(color_system="truecolor") if os.environ.get("WT_SESSION") else Console()
+
+
+# Keeps simultaneous web requests from reusing an order number or overwriting a menu edit
+DATA_LOCK = threading.RLock()
+
+
+def money(amount):
+    """Round to paisa, halves up, without floating-point error."""
+    return float(Decimal(str(amount)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+def valid_price(price):
+    return math.isfinite(price) and price > 0
+
+
+def name_taken(menu, name, except_code=None):
+    return any(code != except_code and item["name"].strip().lower() == name.strip().lower()
+               for code, item in menu.items())
 
 
 def rs(amount):
@@ -60,7 +81,6 @@ def rs_short(amount):
 
 
 def chip(text, fg=INK, bg=CREAM, bold=True):
-    """Pill-shaped label: half-block caps give the rounded ends."""
     return Text.assemble(("▐", bg), (text, f"{'bold ' if bold else ''}{fg} on {bg}"), ("▌", bg))
 
 
@@ -128,8 +148,9 @@ def price_order(menu, cart, student):
     lines = []
     for code, qty in cart.items():
         name, price = menu[code]["name"], menu[code]["price"]
-        gross = price * qty
-        lines.append((name, qty, price, gross, round(gross * rate, 2)))
+        gross = money(Decimal(str(price)) * qty)
+        discount = money(Decimal(str(gross)) * Decimal(str(rate)))
+        lines.append((name, qty, price, gross, discount))
     return lines
 
 
@@ -221,6 +242,11 @@ def load_sales():
 
 
 def save_order(lines, student):
+    with DATA_LOCK:
+        return _save_order(lines, student)
+
+
+def _save_order(lines, student):
     order_id = next_order_id()
     now = datetime.now()
     is_new = not SALES_FILE.exists()
@@ -267,51 +293,69 @@ def new_order(menu):
         say("Order discarded.")
 
 
-def render_summary(out, rows):
+def summarize(rows):
     orders = {}
     items = defaultdict(lambda: [0, 0.0])
     for r in rows:
         orders[r["order_id"]] = r["customer"]
         items[r["item"]][0] += int(r["qty"])
         items[r["item"]][1] += float(r["net"])
-    gross = sum(float(r["gross"]) for r in rows)
-    discount = sum(float(r["discount"]) for r in rows)
-    net = gross - discount
+    gross = money(sum(float(r["gross"]) for r in rows))
+    discount = money(sum(float(r["discount"]) for r in rows))
+    net = money(gross - discount)
     students = sum(1 for c in orders.values() if c == "Student")
-    regular = len(orders) - students
-    period = f"{rows[0]['date']} to {rows[-1]['date']}"
+    # ties keep the order in which items were first sold
+    ranked = sorted(items.items(), key=lambda kv: kv[1][0], reverse=True)
+    most = ranked[0][1][0] if ranked else 1
+    return {
+        "orders": len(orders), "students": students, "regular": len(orders) - students,
+        "gross": gross, "discount": discount, "net": net,
+        "avg": money(net / len(orders)) if orders else 0,
+        "period": f"{rows[0]['date']} to {rows[-1]['date']}" if rows else "",
+        "items": [{"name": n, "units": q, "revenue": money(rev), "pct": q / most * 100} for n, (q, rev) in ranked],
+        "best": ranked[0] if ranked else None,
+    }
+
+
+def render_summary(out, rows):
+    s = summarize(rows)
+    gross, discount, net = s["gross"], s["discount"], s["net"]
+    students, regular, period = s["students"], s["regular"], s["period"]
+    n_orders = s["orders"]
+    # plain-text report: no colour, so no pill shapes
+    pill = (lambda text, fg=INK, bg=CREAM: Text(f"[{text}]")) if out.color_system is None else chip
 
     out.print()
-    out.print(Text.assemble(("Sales summary  ", f"bold {CREAM}"), chip(period, INK, LILAC)))
+    out.print(Text.assemble(("Sales summary  ", f"bold {CREAM}"), pill(period, INK, LILAC)))
 
     stats = [
-        ("Orders", str(len(orders)), ORANGE),
+        ("Orders", str(n_orders), ORANGE),
         ("Revenue", rs_short(net), LIME),
-        ("Avg order", rs_short(net / len(orders)), LILAC),
+        ("Avg order", rs_short(s["avg"]), LILAC),
         ("Discounts", rs_short(discount), YELLOW),
     ]
     out.print(grid([card([Text(label, style=MUTED), Text(value, style=f"bold {accent}")], accent, width=14)
                     for label, value, accent in stats], 4))
 
-    money = Table.grid(padding=(0, 2))
+    totals = Table.grid(padding=(0, 2))
     for _ in range(3):
-        money.add_column()
-    money.add_row(
+        totals.add_column()
+    totals.add_row(
         Text.assemble(("Gross ", MUTED), rs(gross)),
         Text.assemble(("Discounts ", MUTED), rs(discount)),
         Text.assemble(("Net ", MUTED), (rs(net), f"bold {LIME}")),
     )
-    out.print(money)
+    out.print(totals)
 
     out.print()
     out.print(Text("Customers", style=f"bold {CREAM}"))
-    split = round(students / len(orders) * 40)
+    split = round(students / n_orders * 40)
     out.print(Text.assemble(("█" * split, LILAC), ("▒" * (40 - split), ORANGE)))
     out.print(Text.assemble(("█ ", LILAC), f"Student {students}    ", ("▒ ", ORANGE), f"Regular {regular}"))
 
     out.print()
     out.print(Text("Item-wise sales", style=f"bold {CREAM}"))
-    ranked = sorted(items.items(), key=lambda kv: kv[1][0], reverse=True)
+    ranked = [(it["name"], (it["units"], it["revenue"])) for it in s["items"]]
     most = ranked[0][1][0]
     breakdown = Table(box=None, show_header=True, header_style=MUTED, padding=(0, 1))
     breakdown.add_column("Item", no_wrap=True, max_width=16, overflow="ellipsis")
@@ -325,9 +369,9 @@ def render_summary(out, rows):
         breakdown.add_row(name, bar, str(qty), rs(revenue))
     out.print(breakdown)
 
-    top = max(items, key=lambda k: items[k][0])
+    top, (top_units, _) = s["best"]
     out.print()
-    out.print(Text.assemble(chip("★ Best seller", INK, YELLOW), " ", (top, "bold"), (f"  {items[top][0]} units", MUTED)))
+    out.print(Text.assemble(pill("★ Best seller", INK, YELLOW), " ", (top, "bold"), (f"  {top_units} units", MUTED)))
 
 
 def show_summary():
@@ -338,16 +382,17 @@ def show_summary():
     render_summary(console, rows)
     with REPORT_FILE.open("w", encoding="utf-8") as f:
         render_summary(Console(file=f, width=WIDTH, color_system=None), rows)
-    console.print(Text(f"Saved to {SALES_FILE} and {REPORT_FILE}", style=MUTED))
+    console.print(Text(f"Summary of {SALES_FILE} written to {REPORT_FILE}", style=MUTED))
 
 
 def ask_price(default=None):
     while True:
         prompt = f"[bold {LIME}]>[/] Price (Rs)"
         price = FloatPrompt.ask(prompt, default=default) if default else FloatPrompt.ask(prompt)
-        if price > 0:
-            return price
-        say("Price must be positive.", CREAM, ORANGE)
+        if valid_price(price):
+            price = money(price)
+            return int(price) if price == int(price) else price
+        say("Price must be a positive number.", CREAM, ORANGE)
 
 
 def manage_menu(menu):
@@ -366,6 +411,9 @@ def manage_menu(menu):
             if not name:
                 say("Name cannot be empty.", CREAM, ORANGE)
                 continue
+            if name_taken(menu, name):
+                say("An item with that name already exists.", CREAM, ORANGE)
+                continue
             code = str(max((int(c) for c in menu), default=0) + 1)
             menu[code] = {"name": name, "price": ask_price()}
         else:
@@ -375,6 +423,9 @@ def manage_menu(menu):
             code = Prompt.ask(f"[bold {LIME}]>[/] Item ID", choices=list(menu), show_choices=False)
             if choice == "e":
                 name = Prompt.ask(f"[bold {LIME}]>[/] Item name", default=menu[code]["name"]).strip()
+                if name and name_taken(menu, name, except_code=code):
+                    say("An item with that name already exists.", CREAM, ORANGE)
+                    continue
                 menu[code] = {"name": name or menu[code]["name"], "price": ask_price(menu[code]["price"])}
             elif Confirm.ask(f"[bold {LIME}]>[/] Remove {menu[code]['name']}?", default=False):
                 del menu[code]

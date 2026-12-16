@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block body %}
+<div class="menu-layout two">
+  <form method="post" class="card add">
+    <span class="chip lime">New item</span>
+    <h2 style="font-size:30px;margin-top:14px">Add to the menu</h2>
+    <input type="hidden" name="action" value="add">
+    <label for="n">Item name</label><input id="n" type="text" name="name" placeholder="e.g. Pakora" required>
+    <label for="p">Price (Rs)</label><input id="p" type="number" name="price" min="0.01" step="0.01" placeholder="50" required>
+    <button class="btn lime block" style="margin-top:20px">Add item</button>
+  </form>
+  <div>
+    <h1 class="display" style="font-size:44px">Today's menu <span class="chip" style="vertical-align:middle">{{ cards|length }} items</span></h1>
+    <p class="muted" style="margin:6px 0 22px">Edit a name or price and save, or remove an item.</p>
+    {% if not cards %}<div class="card muted">Menu is empty. Add your first item.</div>{% endif %}
+    <div class="grid menu-items">
+      {% for c in cards %}
+      <form method="post" class="mi">
+        <div class="head"><div class="plate food" style="background:{{ c.fill }};width:52px;height:52px;font-size:26px">{{ c.icon }}</div>
+          <b>{{ c.name }}</b><span class="chip id">#{{ c.code }}</span></div>
+        <input type="hidden" name="code" value="{{ c.code }}">
+        <div class="fields"><input type="text" name="name" value="{{ c.name }}" aria-label="Name">
+          <input type="number" name="price" value="{{ c.price }}" min="0.01" step="0.01" aria-label="Price"></div>
+        <div class="acts"><button class="btn dark" name="action" value="edit">Save</button>
+          <button class="btn rm" name="action" value="remove" formnovalidate data-name="{{ c.name }}" onclick="return confirm('Remove ' + this.dataset.name + '?')">Remove</button></div>
+      </form>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

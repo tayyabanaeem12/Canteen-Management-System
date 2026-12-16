@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% block body %}
+<div style="display:flex;justify-content:space-between;align-items:end;flex-wrap:wrap;gap:12px">
+  <div><h1 class="display" style="font-size:44px">Sales summary</h1>
+    {% if has_rows %}<span class="chip lilac" style="margin-top:8px">{{ s.period }}</span>{% endif %}</div>
+  {% if has_rows %}<div style="display:flex;gap:10px">
+    <a class="btn ghost" href="{{ url_for('download', kind='csv') }}">↓ sales.csv</a>
+    <a class="btn dark" href="{{ url_for('download', kind='report') }}">↓ sales_summary.txt</a></div>{% endif %}
+</div>
+{% if not has_rows %}
+<div class="card" style="margin-top:24px;text-align:center;padding:48px"><div style="font-size:48px">🧾</div>
+  <h2 style="margin:10px 0">No sales recorded yet</h2><p class="muted">Place an order and it shows up here.</p>
+  <a class="btn orange" style="margin-top:18px" href="{{ url_for('order') }}">Start an order</a></div>
+{% else %}
+<div class="grid stats two" style="margin-top:24px">
+  <div class="stat" style="background:var(--peach)"><small>Total orders</small><b>{{ s.orders }}</b></div>
+  <div class="stat" style="background:var(--lime)"><small>Net revenue</small><b>{{ s.net|rs }}</b></div>
+  <div class="stat" style="background:#E6DDFC"><small>Average order</small><b>{{ s.avg|rs }}</b></div>
+  <div class="stat" style="background:#FFF0B8"><small>Discounts given</small><b>{{ s.discount|rs }}</b></div>
+</div>
+<div class="grid two" style="grid-template-columns:1fr 1fr;margin-top:16px">
+  <div class="card split"><h3 style="font-size:22px;margin-bottom:14px">Customers</h3>
+    <div class="bar"><span style="width:{{ s.students / s.orders * 100 }}%;background:var(--lilac)"></span><span style="width:{{ s.regular / s.orders * 100 }}%;background:var(--orange)"></span></div>
+    <div class="legend"><span><i style="background:var(--lilac)"></i>Student {{ s.students }}</span><span><i style="background:var(--orange)"></i>Regular {{ s.regular }}</span></div>
+    <p class="muted" style="margin-top:16px;font-size:14px">Gross {{ s.gross|rs }} · Discounts {{ s.discount|rs }} · Net <b style="color:var(--ink)">{{ s.net|rs }}</b></p></div>
+  <div class="best"><div class="plate">{{ s.best[0]|icon }}</div>
+    <div><span class="chip dark">★ Best seller</span><h2 style="font-size:34px;margin-top:8px">{{ s.best[0] }}</h2><p>{{ s.best[1][0] }} units sold</p></div></div>
+</div>
+<div class="card" style="margin-top:16px"><h3 style="font-size:22px;margin-bottom:6px">Item-wise sales</h3>
+  <div class="it muted" style="font-size:13px;font-weight:600"><span>Item</span><span></span><span class="r">Units</span><span class="r">Revenue</span></div>
+  {% set colors = ['#FF5A1F','#FFD23F','#3DBE6B','#B9A3F5','#FF8AAE','#5B8DEF'] %}
+  {% for it in s['items'] %}<div class="it"><b>{{ it.name }}</b><div class="bar"><span style="width:{{ it.pct }}%;background:{{ colors[loop.index0 % 6] }}"></span></div>
+    <span class="r">{{ it.units }}</span><span class="r">{{ it.revenue|rs }}</span></div>{% endfor %}
+</div>
+<p class="muted" style="margin-top:14px;font-size:13px">Summary also saved to sales_summary.txt.</p>
+{% endif %}
+{% endblock %}
